@@ -105,6 +105,42 @@ describe("jsonToDatauri", () => {
 });
 
 describe("datauriToJson", () => {
+  it("only reads the media type from the header", () => {
+    assertEquals(datauriToJson("data:text/csv,a;b,c"), {
+      mimeType: "text/csv",
+      content: textToBase64("a;b,c"),
+    });
+    assertEquals(datauriToJson("data:,Hello%2C%20World"), {
+      mimeType: "text/plain",
+      content: textToBase64("Hello, World"),
+    });
+    assertEquals(datauriToJson("data:;base64,YWI="), {
+      mimeType: "text/plain",
+      content: "YWI=",
+    });
+  });
+
+  it("preserves UTF-8 text, literal plus signs and escaped bytes", () => {
+    const uri = "data:text/plain;charset=utf-8,caf%C3%A9+茶%2520";
+    assertEquals(
+      jsonToDatauri(datauriToJson(uri)),
+      "data:text/plain;base64," + textToBase64("café+茶%20"),
+    );
+    assertEquals(datauriToJson("data:application/octet-stream,%FF%00"), {
+      mimeType: "application/octet-stream",
+      content: "/wA=",
+    });
+    assertEquals(datauriToJson("data:;BASE64,YWI%3D").content, "YWI=");
+  });
+
+  it("uses the original bytes of plain payloads for files", async () => {
+    for (const payload of ["hello", "abcd", ""]) {
+      const file = await datauriToFile("data:text/plain," + payload);
+      assertEquals(file.type, "text/plain");
+      assertEquals(await file.text(), payload);
+    }
+  });
+
   it("round-trips a data uri through json and back", () => {
     const uri = "data:text/plain;base64,YWI=";
     assertEquals(

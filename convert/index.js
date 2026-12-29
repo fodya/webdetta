@@ -6,7 +6,7 @@
 /**
  * @typedef {Object} DatauriJson
  * @property {string} mimeType
- * @property {string} content
+ * @property {string} content Base64-encoded payload
  */
 
 /**
@@ -42,17 +42,25 @@ export const base64ToText = (base64) => {
 };
 
 /**
- * @param {Uint8Array | ArrayBuffer | ArrayLike<number>} bytes
+ * @param {Uint8Array} u8
  * @returns {string}
  */
-export const bytesToBase64 = (bytes) => {
-  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+const bytesToBinaryString = (u8) => {
   let binary = "";
   const chunk = 0x8000;
   for (let i = 0; i < u8.length; i += chunk) {
     binary += String.fromCharCode(...u8.subarray(i, i + chunk));
   }
-  return btoa(binary);
+  return binary;
+};
+
+/**
+ * @param {Uint8Array | ArrayBuffer | ArrayLike<number>} bytes
+ * @returns {string}
+ */
+export const bytesToBase64 = (bytes) => {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return btoa(bytesToBinaryString(u8));
 };
 
 /**
@@ -72,9 +80,19 @@ export const base64ToBytes = (base64) => {
  */
 export const datauriToJson = (datauri) => {
   const comma = datauri.indexOf(",");
-  const mimeType = datauri.slice(5, datauri.indexOf(";"));
-  const content = datauri.slice(comma + 1);
-  return { mimeType, content };
+  const header = datauri.slice(5, comma);
+  const mimeType = header.split(";", 1)[0] || "text/plain";
+  const isBase64 = /;base64$/i.test(header);
+  const payload = datauri.slice(comma + 1);
+  const binary = isBase64
+    ? payload
+    : bytesToBinaryString(new TextEncoder().encode(payload));
+  // Decode escapes as bytes, including values that aren't valid UTF-8.
+  const decoded = binary.replace(
+    /%([0-9a-f]{2})/gi,
+    (_, hex) => String.fromCharCode(parseInt(hex, 16)),
+  );
+  return { mimeType, content: isBase64 ? decoded : btoa(decoded) };
 };
 
 /**
